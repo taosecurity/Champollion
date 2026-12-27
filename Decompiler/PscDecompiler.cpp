@@ -289,60 +289,83 @@ static int resultArgument(Pex::OpCode opcode)
 }
 
 /**
- * @brief Find the index and the list that a ForEach of the Caprica compiler keeps in temporaries.
- * Any other temporary that a loop reads before it writes it is a value that a release build left out with a debug-only
- * call. It stays a temporary, so that isDebugFunction finds it.
+ * @brief Find the temporaries that a loop keeps: the Caprica compiler has them for the index and the list of a ForEach and
+ * for the end of a For. It sets them with an assign, and nothing reads them before the loop.
+ * The official compiler always reads such a temporary before the loop. If a loop reads it again, or reads any other
+ * temporary that it didn't write, the value was left out of a release build with a debug-only call. That temporary stays
+ * one, so that isDebugFunction finds it.
  */
 void Decompiler::PscDecompiler::findLoopVars()
 {
     auto& instructions = m_Function.getInstructions();
-    auto isTemp = [&] (const Pex::Value& value)
+    auto is = [] (const Pex::Value& value, std::uint16_t temp)
     {
-        return value.getType() == Pex::ValueType::Identifier && isTempVar(value.getId()) && value.getId() != m_NoneVar;
+        return value.getType() == Pex::ValueType::Identifier && value.getId().asIndex() == temp;
     };
-    auto same = [] (const Pex::Value& a, const Pex::Value& b)
+    auto writes = [&] (size_t ip, std::uint16_t temp)
     {
-        return b.getType() == Pex::ValueType::Identifier && a.getId() == b.getId();
+        auto result = resultArgument(instructions[ip].getOpCode());
+        return result >= 0 && is(instructions[ip].getArgs()[result], temp);
+    };
+    // The values that an instruction reads
+    auto reads = [&] (size_t ip)
+    {
+        std::vector<Pex::Value> values(instructions[ip].getVarArgs().begin(), instructions[ip].getVarArgs().end());
+        auto& args = instructions[ip].getArgs();
+        for (size_t i = 0; i < args.size(); ++i)
+        {
+            if (static_cast<int>(i) != resultArgument(instructions[ip].getOpCode()))
+            {
+                values.push_back(args[i]);
+            }
+        }
+        return values;
     };
     for (size_t last = 0; last < instructions.size(); ++last)
     {
-        // The loop is: length of the list, cmp_lt more index length, jmpf more, get the item, ..., iadd index index 1, jmp to
-        // the start. An array has instructions for the length and the item; a FormList has the methods GetSize and GetAt.
         auto& jump = instructions[last];
-        if (jump.getOpCode() != Pex::OpCode::JMP || jump.getArgs()[0].getInteger() > -5
+        if (jump.getOpCode() != Pex::OpCode::JMP || jump.getArgs()[0].getInteger() >= 0
             || last + jump.getArgs()[0].getInteger() >= last)
         {
             continue;
         }
         size_t first = last + jump.getArgs()[0].getInteger();
-        auto is = [&] (size_t ip, Pex::OpCode onArray, Pex::OpCode onList)
+        for (auto ip = first; ip < last; ++ip)
         {
-            return instructions[ip].getOpCode() == onArray || instructions[ip].getOpCode() == onList;
-        };
-        if (!is(first, Pex::OpCode::ARRAY_LENGTH, Pex::OpCode::CALLMETHOD)
-            || instructions[first + 1].getOpCode() != Pex::OpCode::CMP_LT
-            || !is(first + 3, Pex::OpCode::ARRAY_GETELEMENT, Pex::OpCode::CALLMETHOD)
-            || instructions[last - 1].getOpCode() != Pex::OpCode::IADD)
-        {
-            continue;
-        }
-        auto& list = instructions[first].getArgs()[1];
-        auto& index = instructions[first + 1].getArgs()[1];
-        auto& add = instructions[last - 1].getArgs();
-        if (!isTemp(list) || !isTemp(index) || !same(list, instructions[first + 3].getArgs()[1])
-            || !same(index, add[0]) || !same(index, add[1]))
-        {
-            continue;
-        }
-        for (auto& var : {index, list})
-        {
-            for (auto begin = first; begin-- > 0;)
+            for (auto& value : reads(ip))
             {
-                auto& args = instructions[begin].getArgs();
-                if (instructions[begin].getOpCode() == Pex::OpCode::ASSIGN && same(var, args[0]))
+                if (value.getType() != Pex::ValueType::Identifier || !isTempVar(value.getId()) || value.getId() == m_NoneVar)
                 {
-                    m_LoopVars.push_back({var.getId().asIndex(), begin, last, unusedLoopVarName()});
-                    break;
+                    continue;
+                }
+                auto temp = value.getId().asIndex();
+                // Go back to where the temporary was written. That has to be before the loop, with no other read between.
+                auto begin = ip;
+                bool found = false;
+                bool readBefore = false;
+                while (!found && begin > 0)
+                {
+                    --begin;
+                    found = writes(begin, temp);
+                    if (!found && begin < first)
+                    {
+                        auto values = reads(begin);
+                        readBefore = readBefore || std::any_of(values.begin(), values.end(), [&] (auto& other) { return is(other, temp); });
+                    }
+                }
+                if (!found || begin >= first || readBefore || instructions[begin].getOpCode() != Pex::OpCode::ASSIGN)
+                {
+                    continue;
+                }
+                auto known = std::find_if(m_LoopVars.begin(), m_LoopVars.end(),
+                                          [&] (auto& var) { return var.temp == temp && var.begin == begin; });
+                if (known == m_LoopVars.end())
+                {
+                    m_LoopVars.push_back({temp, begin, last, unusedLoopVarName()});
+                }
+                else
+                {
+                    known->end = std::max(known->end, last);
                 }
             }
         }
