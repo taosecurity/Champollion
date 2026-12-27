@@ -603,6 +603,7 @@ Pex::Value Pex::FileReader::getValue()
         return Value();
         break;
     case Pex::ValueType::Identifier:
+    case Pex::ValueType::ArrayType:
     {
         auto value = getStringIndex();
         return Value(value, true);

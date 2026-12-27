@@ -16,7 +16,8 @@ enum class ValueType : std::uint8_t
     String = 2,
     Integer = 3,
     Float = 4,
-    Bool = 5
+    Bool = 5,
+    ArrayType = 8 // The type in `x is Type[]` (Starfield); read as an Identifier
 };
 
 /**
