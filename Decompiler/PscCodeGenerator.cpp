@@ -162,7 +162,9 @@ void Decompiler::PscCodeGenerator::visit(Node::Copy *node)
 void Decompiler::PscCodeGenerator::visit(Node::Cast* node)
 {
     addIpRangeForCurrentLine(node->getBegin(), node->getEnd());
-    bool paren = node->getPrecedence() < node->getValue()->getPrecedence() || node->getValue()->is<Node::Cast>();
+    // Always wrap an operator: `(x is Type) as String` doesn't compile without its parentheses.
+    bool paren = node->getPrecedence() < node->getValue()->getPrecedence() || node->getValue()->is<Node::Cast>()
+        || node->getValue()->is<Node::BinaryOperator>();
 
     if (paren)
     {
