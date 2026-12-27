@@ -5,6 +5,8 @@
 #include <fstream>
 
 #include <map>
+#include <string>
+#include <vector>
 
 #include "Pex/Object.hpp"
 #include "PscCodeBlock.hpp"
@@ -40,6 +42,8 @@ protected:
 
 
     void findVarTypes();
+    void findLoopVars();
+    const std::string* loopVarAt(const Pex::StringTable::Index& var, size_t ip, bool written) const;
     const Pex::StringTable::Index& typeOfVar(const Pex::StringTable::Index& var) const;
     void createFlowBlocks();
 
@@ -75,6 +79,17 @@ protected:
     VarTypes m_VarTypes;
 
     Pex::StringTable::Index m_NoneVar;
+
+    // A temporary that keeps its value from one pass of a loop to the next, from the instruction that sets it
+    // to the end of the loop. Outside that range the same temporary is part of an expression.
+    struct LoopVar
+    {
+        std::uint16_t temp;
+        size_t begin;
+        size_t end;
+        std::string name;
+    };
+    std::vector<LoopVar> m_LoopVars;
 
     const Pex::Function& m_Function;
     const Pex::Object&   m_Object;

@@ -119,6 +119,7 @@ Decompiler::PscDecompiler::PscDecompiler(const Pex::Function &function, const Pe
 
         //findReplacedVars();
         findVarTypes();
+        findLoopVars();
 
         createFlowBlocks();
 
@@ -242,6 +243,133 @@ void Decompiler::PscDecompiler::findVarTypes()
         m_VarTypes[var.getName().asIndex()] = var.getTypeName();
 
     m_NoneVar = m_Object.getName().getTable()->findIdentifier("::nonevar");
+}
+
+/**
+ * @brief Get the argument that receives the result of an instruction.
+ * @return The index of the argument, or -1 when the instruction has no result.
+ */
+static int resultArgument(Pex::OpCode opcode)
+{
+    switch (opcode)
+    {
+    case Pex::OpCode::CALLMETHOD:
+    case Pex::OpCode::CALLSTATIC:
+    case Pex::OpCode::PROPGET:
+        return 2;
+    case Pex::OpCode::CALLPARENT:
+    case Pex::OpCode::ARRAY_FINDELEMENT:
+    case Pex::OpCode::ARRAY_RFINDELEMENT:
+    case Pex::OpCode::ARRAY_FINDSTRUCT:
+    case Pex::OpCode::ARRAY_RFINDSTRUCT:
+    case Pex::OpCode::ARRAY_GETALLMATCHINGSTRUCTS:
+        return 1;
+    case Pex::OpCode::NOP:
+    case Pex::OpCode::JMP:
+    case Pex::OpCode::JMPT:
+    case Pex::OpCode::JMPF:
+    case Pex::OpCode::RETURN:
+    case Pex::OpCode::PROPSET:
+    case Pex::OpCode::ARRAY_SETELEMENT:
+    case Pex::OpCode::STRUCT_SET:
+    case Pex::OpCode::ARRAY_ADD:
+    case Pex::OpCode::ARRAY_INSERT:
+    case Pex::OpCode::ARRAY_REMOVELAST:
+    case Pex::OpCode::ARRAY_REMOVE:
+    case Pex::OpCode::ARRAY_CLEAR:
+    case Pex::OpCode::LOCK_GUARDS:
+    case Pex::OpCode::UNLOCK_GUARDS:
+        return -1;
+    default:
+        return 0;
+    }
+}
+
+/**
+ * @brief Find the temporaries that a loop reads before it writes them.
+ * The official compiler never does this. The ForEach of the Caprica compiler keeps its index and its array this way.
+ */
+void Decompiler::PscDecompiler::findLoopVars()
+{
+    auto& instructions = m_Function.getInstructions();
+    auto writes = [&] (size_t ip, std::uint16_t temp)
+    {
+        auto result = resultArgument(instructions[ip].getOpCode());
+        auto& args = instructions[ip].getArgs();
+        return result >= 0 && args[result].getType() == Pex::ValueType::Identifier && args[result].getId().asIndex() == temp;
+    };
+    for (size_t last = 0; last < instructions.size(); ++last)
+    {
+        auto& jump = instructions[last];
+        if (jump.getOpCode() != Pex::OpCode::JMP || jump.getArgs()[0].getInteger() >= 0)
+        {
+            continue;
+        }
+        size_t first = last + jump.getArgs()[0].getInteger();
+        auto read = [&] (const Pex::Value& value, size_t ip)
+        {
+            if (value.getType() != Pex::ValueType::Identifier || !isTempVar(value.getId()) || value.getId() == m_NoneVar)
+            {
+                return;
+            }
+            auto temp = value.getId().asIndex();
+            for (auto i = first; i < ip; ++i)
+            {
+                if (writes(i, temp))
+                {
+                    return;
+                }
+            }
+            for (auto begin = first; begin-- > 0;)
+            {
+                if (writes(begin, temp))
+                {
+                    for (auto& var : m_LoopVars)
+                    {
+                        if (var.temp == temp && var.begin == begin)
+                        {
+                            var.end = std::max(var.end, last);
+                            return;
+                        }
+                    }
+                    m_LoopVars.push_back({temp, begin, last, "loopVar" + std::to_string(m_LoopVars.size() + 1)});
+                    return;
+                }
+            }
+        };
+        for (auto ip = first; ip < last; ++ip)
+        {
+            auto& args = instructions[ip].getArgs();
+            for (size_t i = 0; i < args.size(); ++i)
+            {
+                if (static_cast<int>(i) != resultArgument(instructions[ip].getOpCode()))
+                {
+                    read(args[i], ip);
+                }
+            }
+            for (auto& arg : instructions[ip].getVarArgs())
+            {
+                read(arg, ip);
+            }
+        }
+    }
+}
+
+/**
+ * @brief Get the name of the loop variable that a temporary stands for at an instruction.
+ * @param written True for the result of the instruction, false for a value it reads.
+ * @return The name, or nullptr when the temporary is part of an expression.
+ */
+const std::string* Decompiler::PscDecompiler::loopVarAt(const Pex::StringTable::Index& var, size_t ip, bool written) const
+{
+    for (auto& loopVar : m_LoopVars)
+    {
+        if (loopVar.temp == var.asIndex() && ip <= loopVar.end && (loopVar.begin < ip || (written && loopVar.begin == ip)))
+        {
+            return &loopVar.name;
+        }
+    }
+    return nullptr;
 }
 
 /**
@@ -1782,6 +1910,13 @@ Pex::StringTable::Index Decompiler::PscDecompiler::toIdentifier(const Pex::Value
  */
 Node::BasePtr Decompiler::PscDecompiler::fromValue(size_t ip, const Pex::Value &value) const
 {
+    if (value.getType() == Pex::ValueType::Identifier)
+    {
+        if (auto name = loopVarAt(value.getId(), ip, false))
+        {
+            return std::make_shared<Node::IdentifierString>(ip, *name);
+        }
+    }
     return std::make_shared<Node::Constant>(ip, value);
 }
 
@@ -1796,6 +1931,19 @@ Node::BasePtr Decompiler::PscDecompiler::checkAssign(Node::BasePtr expression) c
 {
     assert(expression);
     auto& result = expression->getResult();
+    if (auto name = result.isValid() ? loopVarAt(result, expression->getBegin(), true) : nullptr)
+    {
+        auto ip = expression->getBegin();
+        Node::BasePtr destination = std::make_shared<Node::IdentifierString>(ip, *name);
+        for (auto& var : m_LoopVars)
+        {
+            if (var.name == *name && var.begin == ip)
+            {
+                destination = std::make_shared<Node::Declare>(-1, destination, typeOfVar(result));
+            }
+        }
+        return std::make_shared<Node::Assign>(ip, destination, expression);
+    }
     if (result.isValid() && !isTempVar(result))
     {
         return std::make_shared<Node::Assign>(expression->getBegin(), std::make_shared<Node::Constant>(expression->getBegin(), Pex::Value(result, true)), expression);
