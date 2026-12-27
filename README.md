@@ -104,4 +104,4 @@ Copyright (c) 2015 Orvid King
 
 Copyright (c) 2013 Paul-Henry Perrin
 
-See LICENSE for the LGPL V3 license, which also covers this fork. The released program contains Boost and fmt: see `THIRD-PARTY-NOTICES.txt`.
+See LICENSE for the LGPL V3 license, which also covers this fork. The released program contains Boost, fmt and glob: see `THIRD-PARTY-NOTICES.txt`.
