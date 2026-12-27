@@ -1,3 +1,14 @@
+1.3.2-starfield.4 (December 2026)
+ - Decompiled a folder given without -r or -t; it failed with "Unable to open file" (issue #33)
+ - Reported a file name that doesn't exist and exited with code 1; it was skipped without a message
+ - Stopped a script name inside a .pex from leading out of the output folder with -s, or out of the folder for the rebuild logs with -g
+ - Kept an output file that can't be opened for writing; it was deleted, or the program crashed
+ - Removed the script name in front of a custom event that the parent script declares
+ - Gave the loop values of a Caprica ForEach names that the script doesn't use, and no longer took a value that a release build left out for one
+ - Showed the number in "Invalid value type"
+ - Corrected the help for -s, which also works for Starfield, and the build instructions
+ - Removed the GitHub build workflow, which used retired versions of GitHub's actions
+
 1.3.2-starfield.3 (December 2026)
  - Wrote event registrations the way the compiler accepts them: RegisterForRemoteEvent(x, "OnLoad") without "as ScriptObject", and custom event names without the script name in front; 254 of the 5,033 official scripts needed this by hand
  - The round-trip test now checks event names against the original ScriptObject.psc
