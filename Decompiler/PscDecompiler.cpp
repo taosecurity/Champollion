@@ -1717,8 +1717,10 @@ void Decompiler::PscDecompiler::RemoveUnlocksFromBody(Node::BasePtr &body, const
                 return Node::isSameTree(lockparams, unode->getParameters());
             }).from(body);
     for (auto nodeptr: unlockNodes){
-        // remove the endguard node
-        nodeptr->getParent()->removeChild(nodeptr);
+        // remove the endguard node, which can stand between a value and the Return that uses it
+        auto parent = nodeptr->getParent();
+        parent->removeChild(nodeptr);
+        rebuildExpression(parent);
     }
 }
 
