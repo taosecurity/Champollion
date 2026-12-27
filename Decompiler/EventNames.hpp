@@ -598,6 +598,7 @@ namespace Decompiler{
 	}
     namespace Starfield {
         static const std::vector<std::string> NativeClasses = {
+                "GameplayOption",
                 //Forms
                 "Action",
                 "Activator",
@@ -702,6 +703,14 @@ namespace Decompiler{
                 "Utility",
         };
         static const std::vector<std::string> EventNames = {
+                "OnGameplayOptionChanged",
+                "OnPlayerFastTravel",
+                "OnShipCruiseArrival",
+                "OnSpaceshipCombatListAdded",
+                "OnSpaceshipCombatListRemoved",
+                "OnStoryChangeLocationEx",
+                "OnStorySpeechChallengeCompletion",
+                "OnUnconscious",
                 "OnAction",
                 "OnActivate",
                 "OnActorActivatedRef",
@@ -941,6 +950,14 @@ namespace Decompiler{
                 "OnWorkshopOutputLink",
         };
         static const std::vector<std::string> EventNamesLowerCase = {
+                "ongameplayoptionchanged",
+                "onplayerfasttravel",
+                "onshipcruisearrival",
+                "onspaceshipcombatlistadded",
+                "onspaceshipcombatlistremoved",
+                "onstorychangelocationex",
+                "onstoryspeechchallengecompletion",
+                "onunconscious",
                 "onaction",
                 "onactivate",
                 "onactoractivatedref",
