@@ -1,10 +1,11 @@
 1.3.2-starfield.4 (December 2026)
  - Decompiled a folder given without -r or -t; it failed with "Unable to open file" (issue #33)
- - Reported a file name that doesn't exist and exited with code 1; it was skipped without a message
+ - Reported a file name or pattern that matches nothing and exited with code 1; it was skipped without a message
+ - Accepted a path with a [ in it, such as a folder named [Mod]; it was taken for a pattern
  - Stopped a script name inside a .pex from leading out of the output folder with -s, or out of the folder for the rebuild logs with -g
  - Kept an output file that can't be opened for writing; it was deleted, or the program crashed
  - Removed the script name in front of a custom event that the parent script declares
- - Gave the loop values of a Caprica ForEach names that the script doesn't use, and no longer took a value that a release build left out for one
+ - Gave the loop values of a Caprica ForEach names that the script doesn't use, and took nothing else in a loop for one, such as a value that a release build left out
  - Showed the number in "Invalid value type"
  - Corrected the help for -s, which also works for Starfield, and the build instructions
  - Removed the GitHub build workflow, which used retired versions of GitHub's actions

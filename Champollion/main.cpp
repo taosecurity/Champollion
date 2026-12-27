@@ -176,28 +176,17 @@ OptionsResult getProgramOptions(int argc, char* argv[], Params& params)
     if(args.count("input"))
     {
         auto input_args = args["input"].as<std::vector<std::string>>();
-        // The glob leaves out a name that doesn't exist, so look for those first
         for (auto& in : input_args)
         {
+            // A name with a [ in it can be a file as well as a pattern, so look for the file first
             std::error_code ec;
-            if (in.find_first_of("*?[") == std::string::npos && !fs::exists(in, ec))
+            auto found = fs::exists(in, ec) ? std::vector<fs::path>{in} : glob::rglob(in);
+            if (found.empty())
             {
                 std::cerr << "ERROR: " << in << " : No such file or directory" << std::endl;
                 ++params.missingInputs;
             }
-        }
-        auto globbed_files = glob::rglob(input_args);
-        for (auto in : globbed_files)
-        {
-            fs::path file(in);
-            if (fs::exists(file))
-            {
-                params.inputs.push_back(file);
-            }
-            else
-            {
-                std::cout << file << " doesn't exists, skipping" << std::endl;
-            }
+            params.inputs.insert(params.inputs.end(), found.begin(), found.end());
         }
     }
     if (params.inputs.empty())
