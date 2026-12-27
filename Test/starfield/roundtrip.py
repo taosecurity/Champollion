@@ -7,6 +7,9 @@ python -I roundtrip.py --champollion <exe> --starfield <game folder> --pex-tools
 --work       a folder that doesn't exist yet; everything is written there
 --source     .psc files to test instead of scripts\\ beside this file; "official" tests the Creation Kit's own source
 
+--no-lines     take the line numbers out of the compiled scripts first; Champollion uses them, and some mods lack them
+--no-optimize  compile without -optimize
+
 A .pex doesn't store CustomEvent lines, so they are copied from the original source before the second compile.
 Exit code: 0 passed, 1 a function changed or a script didn't recompile, 2 the test couldn't run.
 """
@@ -78,6 +81,8 @@ def steps(pc, fn, casts):
                 same = to == (types.get(v.lower()) if kind == "ident" else kind)
                 kept = not same and (casts or to in ("int", "float"))
                 expr = ("cast", to, rest[0]) if kept else rest[0]
+            elif op in ("ineg", "fneg") and args[1][0] in ("int", "float"):
+                expr = f"{args[1][0]}:{-args[1][1]!r}"  # -1 is also stored as "minus, 1"
             else:
                 expr = (op, *rest)
             temporary = pc._is_temporary(name) or name == "::nonevar"
@@ -88,6 +93,35 @@ def steps(pc, fn, casts):
             if not temporary:
                 out.append(("set", name, expr))
     return out
+
+
+def remove_lines(pc, path):
+    with open(path, "rb") as f:
+        data = f.read()
+    r = pc.Reader(data, path)
+
+    def skip(names):
+        r.p += 2 * names
+
+    r.p = 16  # past the signature, version, game and compile time
+    for _ in range(3):
+        r.wstr()
+    for _ in range(r.u16()):
+        r.wstr()
+    start = r.p
+    if r.u8():
+        r.u64()
+        for _ in range(r.u16()):
+            r.p += 7
+            skip(r.u16())
+        for _ in range(r.u16()):
+            r.p += 10
+            skip(r.u16())
+        for _ in range(r.u16()):
+            r.p += 4
+            skip(r.u16())
+    with open(path, "wb") as f:
+        f.write(data[:start] + b"\0" + data[r.p:])
 
 
 def functions(pc, path):
@@ -102,6 +136,12 @@ def functions(pc, path):
     return out
 
 
+def renumber(found):
+    """The compiler numbers variables that share a name (::mangled_i_5) in an order of its own: number them by first use."""
+    names = {}
+    return re.sub(r"::mangled_\w+", lambda m: names.setdefault(m[0], f"{m[0].rsplit('_', 1)[0]}_#{len(names)}"), str(found))
+
+
 def compare(job):
     name, first, second, tools = job
     sys.path.insert(0, tools)
@@ -111,12 +151,12 @@ def compare(job):
     for key in sorted(set(a) | set(b)):
         if key not in a or key not in b:
             wrong.append(f"{name}: {key[1]} is in only one of the two")
-        elif steps(pc, a[key], True) != steps(pc, b[key], True):
-            if steps(pc, a[key], False) == steps(pc, b[key], False):
+        elif renumber(steps(pc, a[key], True)) != renumber(steps(pc, b[key], True)):
+            if renumber(steps(pc, a[key], False)) == renumber(steps(pc, b[key], False)):
                 casts += 1
             else:
                 x, y = steps(pc, a[key], False), steps(pc, b[key], False)
-                at = next((i for i, (p, q) in enumerate(zip(x, y)) if p != q), min(len(x), len(y)))
+                at = next((i for i in range(min(len(x), len(y))) if renumber(x[:i + 1]) != renumber(y[:i + 1])), min(len(x), len(y)))
                 wrong.append(f"{name}: {key[1]}\n    was {str(x[at:at + 1])[:300]}\n    now {str(y[at:at + 1])[:300]}")
     return len(a), casts, wrong
 
@@ -127,6 +167,8 @@ def main():
         ap.add_argument("--" + name, required=True)
     ap.add_argument("--source", default=os.path.join(HERE, "scripts"))
     ap.add_argument("--jobs", type=int, default=6)
+    ap.add_argument("--no-lines", action="store_true")
+    ap.add_argument("--no-optimize", action="store_true")
     a = ap.parse_args()
     tools = os.path.join(a.starfield, "Tools")
     compiler = os.path.join(tools, "Papyrus Compiler", "PapyrusCompiler.exe")
@@ -147,15 +189,20 @@ def main():
     source = official if a.source == "official" else a.source
 
     def compile_all(folder, out):
-        r = subprocess.run([compiler, folder, "-all", "-i=" + official, "-f=" + FLAGS, "-o=" + out, "-optimize",
-                            "-ignorecwd", f"-threadlimit={a.jobs}", "-quiet"], capture_output=True, text=True,
-                           errors="replace")
+        r = subprocess.run([compiler, folder, "-all", "-i=" + official, "-f=" + FLAGS, "-o=" + out, "-ignorecwd",
+                            f"-threadlimit={a.jobs}", "-quiet"] + ([] if a.no_optimize else ["-optimize"]),
+                           capture_output=True, text=True, errors="replace")
         return r.stdout + r.stderr
 
     errors = compile_all(source, work["first"])
     first = scan(work["first"], ".pex")
     if len(first) != len(scan(source, ".psc")):
         stop("the original source didn't compile:\n" + errors[:3000])
+    if a.no_lines:
+        sys.path.insert(0, os.path.abspath(a.pex_tools))
+        import pex_compare as pc
+        for path in first.values():
+            remove_lines(pc, path)
 
     run = subprocess.run([a.champollion, work["first"], "-r", "-s", "-t", "-d", "--no-debug-line", "-p",
                           work["decompiled"]], capture_output=True, text=True, errors="replace")

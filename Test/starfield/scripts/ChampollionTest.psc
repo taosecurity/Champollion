@@ -107,6 +107,89 @@ Int Function TryElseReturn(Int a)
 	Return 3
 EndFunction
 
+; A condition and a separate statement or If are not an "and"
+Function IfThenCall(Int stage)
+	If stage == 10
+		SetStage(stage)
+	EndIf
+EndFunction
+
+Int Function IfInsideWhile(Int a, Int b)
+	While a == 0
+		If b == 0
+			Return 1
+		EndIf
+		a = b
+	EndWhile
+	Return a
+EndFunction
+
+Int Function IfElseIfInsideIf(Datum item, Int a)
+	If item.Id == 0
+		If a == 1
+			item.Id = GetStage()
+		ElseIf a == 2
+			item.Id = a
+		Else
+			item.Id = 3
+		EndIf
+		item.Amount = 1
+	EndIf
+	Return item.Id
+EndFunction
+
+Bool Function AndOr(Bool a, Bool b, Bool c, Int d)
+	If (a && b) || (c && d > 1)
+		Return a || (b && !c)
+	EndIf
+	Bool e = a && b && c
+	d += 1
+	While e && (a || b)
+		e = SetStage(d) && c
+	EndWhile
+	Return e || SetStage(d)
+EndFunction
+
+; The instruction after an "and" or "or" is also the top of a loop
+Bool Function AndBeforeWhile(Bool a, Bool b, Int d)
+	Bool e = a && b
+	While e
+		e = d > 1
+		d -= 1
+	EndWhile
+	Return e
+EndFunction
+
+; The instruction after an "and" or "or" also follows the other branch
+Bool Function AndOrInBranches(Bool a, Bool b, Bool c, Bool d)
+	Bool e = False
+	If a
+		e = b && c && d
+	Else
+		e = b || c || d
+	EndIf
+	If e
+		SetStage(10)
+	EndIf
+	Return e
+EndFunction
+
+; The guard ends between the value and the Return
+Actor Function ReturnInsideGuard(Actor akActor)
+	LockGuard TestGuard
+		If akActor.IsDead()
+			Return None
+		EndIf
+		Data = new Datum[0]
+	EndLockGuard
+	Return akActor
+EndFunction
+
+; The type of an array
+Bool Function IsArray(Var[] value)
+	Return value is Form[]
+EndFunction
+
 ; GetAllMatchingStructs
 Int Function Matching(Int id)
 	Datum[] found = Data.GetAllMatchingStructs("Id", id)
