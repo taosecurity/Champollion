@@ -1565,6 +1565,77 @@ void Decompiler::PscDecompiler::declareVariables(Node::BasePtr program)
 
 
 /**
+ * @brief Write event registrations the way the compiler accepts them.
+ * The compiler casts the sender to ScriptObject and puts the sender's script name in front of a custom event name.
+ * It looks up the event in the type of the sender, so neither compiles when it is written out.
+ */
+void Decompiler::PscDecompiler::cleanUpEventCalls(Node::BasePtr program)
+{
+    auto calls = Node::WithNode<Node::CallMethod>()
+            .select([&] (Node::CallMethod* node) {
+                auto method = node->getMethod().asString();
+                for (auto name : {"RegisterForRemoteEvent", "UnregisterForRemoteEvent", "RegisterForCustomEvent",
+                                  "UnregisterForCustomEvent", "SendCustomEvent"})
+                {
+                    if (caselessCompare(method.c_str(), name) == 0)
+                    {
+                        return true;
+                    }
+                }
+                return false;
+            }).from(program);
+    for (auto& call : calls)
+    {
+        auto node = call->as<Node::CallMethod>();
+        auto method = node->getMethod().asString();
+        auto params = node->getParameters();
+        bool send = caselessCompare(method.c_str(), "SendCustomEvent") == 0;
+        if (params->size() < (send ? 1 : 2))
+        {
+            continue;
+        }
+
+        // The script that a custom event belongs to
+        auto script = m_Object.getName().asString();
+        auto name = params->begin();
+        if (!send)
+        {
+            auto sender = *name;
+            ++name;
+            if (!sender->is<Node::Cast>() || caselessCompare(sender->as<Node::Cast>()->getType().asString().c_str(), "ScriptObject") != 0)
+            {
+                continue;
+            }
+            auto value = sender->as<Node::Cast>()->getValue();
+            auto id = value->getResult();
+            if (value->is<Node::Constant>() && value->as<Node::Constant>()->getConstant().getType() == Pex::ValueType::Identifier)
+            {
+                id = value->as<Node::Constant>()->getConstant().getId();
+            }
+            if (id.isValid() && caselessCompare(id.asString().c_str(), "self") != 0)
+            {
+                auto& type = typeOfVar(id);
+                script = type.isValid() ? type.asString() : "";
+            }
+            params->replaceChild(sender, value);
+        }
+
+        auto event = *name;
+        if (method.size() >= 11 && caselessCompare(method.substr(method.size() - 11).c_str(), "CustomEvent") == 0
+            && event->is<Node::Constant>() && event->as<Node::Constant>()->getConstant().getType() == Pex::ValueType::String)
+        {
+            auto stored = event->as<Node::Constant>()->getConstant().getString().asString();
+            if (!script.empty() && stored.size() > script.size() + 1 && stored[script.size()] == '_'
+                && caselessCompare(stored.substr(0, script.size()).c_str(), script.c_str()) == 0)
+            {
+                params->replaceChild(event, std::make_shared<Node::IdentifierString>(event->getBegin(),
+                                                                                  '"' + stored.substr(script.size() + 1) + '"'));
+            }
+        }
+    }
+}
+
+/**
  * @brief Clean the reconstructed tree.
  *
  * This pass perform a cleanup of the reconstructed tree to remove superfluous statement
@@ -1586,6 +1657,8 @@ void Decompiler::PscDecompiler::cleanUpTree(Node::BasePtr program)
             return val;
         })
         .on(program);
+
+    cleanUpEventCalls(program);
 
     // Remove casting a variable as it's own type as they are useless
     Node::WithNode<Node::Cast>()

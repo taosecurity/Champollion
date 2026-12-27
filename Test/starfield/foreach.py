@@ -92,12 +92,6 @@ def main():
         compile_all(os.path.join(rt.HERE, "caprica"), first)
     r = subprocess.run([a.champollion, first, "-r", "-d", "--no-debug-line", "-p", text], capture_output=True, text=True)
     print(f"Champollion ended with code {r.returncode}")
-    # A known limit, not what this test is about: the cast that the compiler adds to the sender of a remote event is
-    # written out, and no compiler accepts it there.
-    for path in rt.scan(text, ".psc").values():
-        source = rt.read(path)
-        with open(path, "w", encoding="utf-8", errors="surrogateescape") as f:
-            f.write(re.sub(r"(egisterForRemoteEvent\(.*) as ScriptObject, ", r"\1, ", source))
     compile_all(text, second)
     count = loops = bad = 0
     for folder, _, names in os.walk(first):

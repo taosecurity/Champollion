@@ -185,6 +185,32 @@ Actor Function ReturnInsideGuard(Actor akActor)
 	Return akActor
 EndFunction
 
+; Events of another script, of this one and of its parent
+CustomEvent TestEvent
+
+Function Events(Actor akActor, ChampollionTest other, ObjectReference[] refs)
+	RegisterForRemoteEvent(akActor, "OnPlayerLoadGame")
+	RegisterForRemoteEvent(akActor as ObjectReference, "OnCellLoad")
+	RegisterForRemoteEvent(refs[0].GetLinkedRef(), "OnActivate")
+	UnregisterForRemoteEvent(akActor, "OnDeath")
+	RegisterForCustomEvent(Self, "TestEvent")
+	RegisterForCustomEvent(other, "TestEvent")
+	UnregisterForCustomEvent((other as Quest) as ChampollionTest, "TestEvent")
+	SendCustomEvent("TestEvent")
+EndFunction
+
+Event Actor.OnPlayerLoadGame(Actor akSender)
+EndEvent
+
+Event ObjectReference.OnCellLoad(ObjectReference akSender)
+EndEvent
+
+Event ObjectReference.OnActivate(ObjectReference akSender, ObjectReference akActionRef)
+EndEvent
+
+Event ChampollionTest.TestEvent(ChampollionTest akSender, Var[] akArgs)
+EndEvent
+
 ; The type of an array
 Bool Function IsArray(Var[] value)
 	Return value is Form[]

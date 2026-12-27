@@ -60,6 +60,7 @@ protected:
     Node::BasePtr findScopeForVariable(const Pex::StringTable::Index& var, Node::BasePtr enclosingScope);
 
     void declareVariables(Node::BasePtr program);
+    void cleanUpEventCalls(Node::BasePtr program);
     void cleanUpTree(Node::BasePtr program);
 
     void generateCode(Node::BasePtr program);

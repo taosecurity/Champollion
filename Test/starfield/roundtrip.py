@@ -11,13 +11,14 @@ python -I roundtrip.py --champollion <exe> --starfield <game folder> --pex-tools
 --no-optimize  compile without -optimize
 
 A .pex doesn't store CustomEvent lines, so they are copied from the original source before the second compile.
-With --source official the second compile also uses the decompiled ScriptObject.psc, whose event names are plain strings,
-so it doesn't check them. A script on its own needs the edit that the README describes.
+The decompiled ScriptObject.psc is compiled apart from the rest. It declares event names as plain strings, so scripts that
+import it get no check of their event names; the rest imports the original one.
 Exit code: 0 passed, 1 a function changed or a script didn't recompile, 2 the test couldn't run.
 """
 import argparse
 import os
 import re
+import shutil
 import subprocess
 import sys
 import zipfile
@@ -180,7 +181,7 @@ def main():
             stop(f"{need} isn't there.")
     if os.path.exists(a.work):
         stop(f"{a.work} already exists. Give --work a new folder.")
-    work = {n: os.path.join(a.work, n) for n in ("official", "first", "decompiled", "second")}
+    work = {n: os.path.join(a.work, n) for n in ("official", "first", "decompiled", "second", "scriptobject")}
     for folder in work.values():
         os.makedirs(folder)
     with zipfile.ZipFile(resources) as z:
@@ -217,7 +218,15 @@ def main():
         if events:
             with open(path, "a", encoding="utf-8") as f:
                 f.write("\n" + "\n".join(events) + "\n")
+    decompiled = scan(work["decompiled"], ".psc").get("scriptobject")
+    if decompiled:
+        os.replace(decompiled, os.path.join(work["scriptobject"], "ScriptObject.psc"))
+        shutil.copyfile(originals["scriptobject"], decompiled)
     errors = compile_all(work["decompiled"], work["second"])
+    if decompiled:
+        for path in [p for n, p in scan(work["second"], ".pex").items() if n == "scriptobject"]:
+            os.remove(path)
+        errors += compile_all(work["scriptobject"], work["second"])
     second = scan(work["second"], ".pex")
     if len(second) != len(first):
         shown = sorted(set(re.findall(r"[^\\\n]+\.psc\([\d,]+\): [^\n]+", errors)))
