@@ -12,7 +12,7 @@ The changes were tested with Starfield only. The fixes for parentheses, "and" an
 
 - A .pex doesn't store custom event declarations, parameter defaults or what a guard protects. Add `CustomEvent` lines yourself. Guards are written with `ProtectsFunctionLogic` so that they compile.
 - A script that registers for or sends events needs a hand edit before it compiles against the official source files, as in 1.3.2: 254 of the 5,033 official scripts. In `RegisterForRemoteEvent(x as ScriptObject, "OnLoad")` and the similar calls, delete `as ScriptObject`. For a custom event, also delete the script name in front of the event name (`"bescript_BEAllCrewDead"` becomes `"BEAllCrewDead"`).
-- A function with a value that Champollion can't place is replaced by a comment, "Skipped inoperative debug function", without an error. Use `--debug-funcs` to see it. None of the scripts tested has one.
+- A function with a value that Champollion can't place is replaced by a comment, "Skipped inoperative debug function", without an error. Use `--debug-funcs` to see it. Of the 4,740 scripts as they ship in the game, one has such a function (`RobotQuestRunner`): the game's build removed a debug-only call, so its value isn't in the .pex. None of the 1,760 mod and DLC scripts that decompile has one.
 - A folder needs `-r` or `-t`.
 
 ### Test
