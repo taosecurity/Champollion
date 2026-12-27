@@ -11,6 +11,8 @@ python -I roundtrip.py --champollion <exe> --starfield <game folder> --pex-tools
 --no-optimize  compile without -optimize
 
 A .pex doesn't store CustomEvent lines, so they are copied from the original source before the second compile.
+With --source official the second compile also uses the decompiled ScriptObject.psc, whose event names are plain strings,
+so it doesn't check them. A script on its own needs the edit that the README describes.
 Exit code: 0 passed, 1 a function changed or a script didn't recompile, 2 the test couldn't run.
 """
 import argparse

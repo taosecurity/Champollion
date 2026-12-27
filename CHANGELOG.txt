@@ -1,3 +1,11 @@
+1.3.2-starfield.2 (December 2026)
+ - Fixed a crash when an "and" or "or" ends where a loop starts or where the two branches of an If meet
+ - Stopped mixing up an If whose body is one expression with an "and" or "or" ("Orphaned nodes" errors)
+ - Read "x is Type[]" ("Invalid value type" errors)
+ - Kept a function whose Return follows the end of a guard; it was replaced by an "inoperative debug function" comment
+ - Declared the values that a ForEach of the Caprica compiler keeps in temporaries; the loop came out as "While 0 < ..."
+ - Added tests for these, for scripts without line numbers, for scripts compiled without -optimize and for Caprica
+
 1.3.2-starfield.1 (December 2026, fork of 1.3.2)
  - Kept the parentheses in a - (b - c), a / (b * c) and similar; they were dropped, which changed the result (issue #34)
  - Kept the Else branch of a TryLockGuard; it was dropped
