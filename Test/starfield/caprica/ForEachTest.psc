@@ -36,3 +36,14 @@ Function OfFormList(FormList parts, ObjectReference target)
 		target.AddItem(part, 1)
 	EndForEach
 EndFunction
+
+; The end of a For is worked out once, before the loop
+Int Function OfNumbers(FormList parts, Int n)
+	For Int i = 1 To parts.GetSize()
+		parts.RemoveAddedForm(parts.GetAt(0))
+	EndFor
+	For Int j = 1 To n + 3
+		n += 1
+	EndFor
+	Return n
+EndFunction

@@ -225,19 +225,22 @@ def check_program(a, compile_all, pex):
     with open(good, "rb") as f:
         data = f.read()
     old = re.search(re.escape(len(name).to_bytes(2, "little") + name), data, re.I)
-    for bad in (b"..:..:Bad", b"\\Bad:Bad"):
+    for bad in (b"..:..:Bad", b"\\Bad:Bad", b"x/../../Bad"):
         crafted = os.path.join(here, "Crafted.pex")
         with open(crafted, "wb") as f:
             f.write(data[:old.start()] + len(bad).to_bytes(2, "little") + bad + data[old.end():])
         if "leads out of" not in run("a script name that leads out of the folder", 1, "-s", crafted):
             wrong.append("a script name that leads out of the folder: no message.")
-        run("a script name that leads out of the log folder", 0, "-g", crafted)
-        if os.path.isfile(os.path.join(out, "Crafted.psc")):
-            os.remove(os.path.join(out, "Crafted.psc"))
+        what = f"the logs of a script named {bad.decode()}"
+        run(what, 0, "-g", crafted)
+        logs = [os.path.join(d, n) for d, _, names in os.walk(a.work) for n in names if "Bad" in n]
+        if not logs or any(os.path.dirname(log) != out for log in logs):
+            wrong.append(f"{what}: they aren't all in the output folder.")
+        for made in logs + [os.path.join(out, "Crafted.psc")]:
+            if os.path.isfile(made):
+                os.remove(made)
     if any(n == "Crafted.psc" for _, _, names in os.walk(a.work) for n in names):
         wrong.append("a script name that leads out of the folder: a file was written.")
-    if not any("Bad" in n for n in os.listdir(out)):
-        wrong.append("a script name that leads out of the log folder: the log isn't in the output folder.")
 
     # A release build leaves out a debug-only call, and with it a value. That has to show.
     release = os.path.join(here, "release")
