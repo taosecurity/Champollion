@@ -5,6 +5,7 @@
 #include <iostream>
 #include <iomanip>
 #include <iterator>
+#include <algorithm>
 #include <atomic>
 #include <mutex>
 
@@ -86,6 +87,8 @@ Decompiler::PscDecompiler::PscDecompiler(const Pex::Function &function, const Pe
         }
         std::replace(filename.begin(), filename.end(), '#', '_');
         std::replace(filename.begin(), filename.end(), ':', '_');
+        std::replace(filename.begin(), filename.end(), '/', '_');
+        std::replace(filename.begin(), filename.end(), '\\', '_');
         std::string filepath = !m_OutputDir.empty() ? m_OutputDir + "/" + filename : filename;
         m_Log.open(filepath);
         if (m_Log.fail())
@@ -287,7 +290,9 @@ static int resultArgument(Pex::OpCode opcode)
 
 /**
  * @brief Find the temporaries that a loop reads before it writes them.
- * The official compiler never does this. The ForEach of the Caprica compiler keeps its index and its array this way.
+ * The ForEach of the Caprica compiler keeps its index and its array this way, and sets both with an assign.
+ * The official compiler does it only when it leaves out a debug-only call in a release build. The value is then lost,
+ * so that temporary stays one and isDebugFunction finds it.
  */
 void Decompiler::PscDecompiler::findLoopVars()
 {
@@ -324,6 +329,10 @@ void Decompiler::PscDecompiler::findLoopVars()
             {
                 if (writes(begin, temp))
                 {
+                    if (instructions[begin].getOpCode() != Pex::OpCode::ASSIGN)
+                    {
+                        return;
+                    }
                     for (auto& var : m_LoopVars)
                     {
                         if (var.temp == temp && var.begin == begin)
@@ -332,7 +341,7 @@ void Decompiler::PscDecompiler::findLoopVars()
                             return;
                         }
                     }
-                    m_LoopVars.push_back({temp, begin, last, "loopVar" + std::to_string(m_LoopVars.size() + 1)});
+                    m_LoopVars.push_back({temp, begin, last, unusedLoopVarName()});
                     return;
                 }
             }
@@ -351,6 +360,25 @@ void Decompiler::PscDecompiler::findLoopVars()
             {
                 read(arg, ip);
             }
+        }
+    }
+}
+
+/**
+ * @brief Make a name for a loop variable that the function and its script don't use.
+ */
+std::string Decompiler::PscDecompiler::unusedLoopVarName() const
+{
+    for (size_t number = 1;; ++number)
+    {
+        auto name = "loopVar" + std::to_string(number);
+        auto same = [&] (auto& item) { return caselessCompare(getVarName(item.getName()).c_str(), name.c_str()) == 0; };
+        auto used = [&] (auto& items) { return std::any_of(items.begin(), items.end(), same); };
+        if (!used(m_Function.getParams()) && !used(m_Function.getLocals()) && !used(m_Object.getVariables())
+            && !used(m_Object.getProperties())
+            && std::none_of(m_LoopVars.begin(), m_LoopVars.end(), [&] (auto& var) { return var.name == name; }))
+        {
+            return name;
         }
     }
 }
@@ -1568,6 +1596,8 @@ void Decompiler::PscDecompiler::declareVariables(Node::BasePtr program)
  * @brief Write event registrations the way the compiler accepts them.
  * The compiler casts the sender to ScriptObject and puts the sender's script name in front of a custom event name.
  * It looks up the event in the type of the sender, so neither compiles when it is written out.
+ * The name in front is that of the script that declares the event: the sender's own or one it extends. Only the parent
+ * of this script is known here, so a name from further up stays as it is stored.
  */
 void Decompiler::PscDecompiler::cleanUpEventCalls(Node::BasePtr program)
 {
@@ -1625,11 +1655,20 @@ void Decompiler::PscDecompiler::cleanUpEventCalls(Node::BasePtr program)
             && event->is<Node::Constant>() && event->as<Node::Constant>()->getConstant().getType() == Pex::ValueType::String)
         {
             auto stored = event->as<Node::Constant>()->getConstant().getString().asString();
-            if (!script.empty() && stored.size() > script.size() + 1 && stored[script.size()] == '_'
-                && caselessCompare(stored.substr(0, script.size()).c_str(), script.c_str()) == 0)
+            std::vector<std::string> owners{script};
+            if (caselessCompare(script.c_str(), m_Object.getName().asString().c_str()) == 0)
             {
-                params->replaceChild(event, std::make_shared<Node::IdentifierString>(event->getBegin(),
-                                                                                  '"' + stored.substr(script.size() + 1) + '"'));
+                owners.push_back(m_Object.getParentClassName().asString());
+            }
+            for (auto& owner : owners)
+            {
+                if (!owner.empty() && stored.size() > owner.size() + 1 && stored[owner.size()] == '_'
+                    && caselessCompare(stored.substr(0, owner.size()).c_str(), owner.c_str()) == 0)
+                {
+                    params->replaceChild(event, std::make_shared<Node::IdentifierString>(event->getBegin(),
+                                                                                      '"' + stored.substr(owner.size() + 1) + '"'));
+                    break;
+                }
             }
         }
     }

@@ -307,7 +307,7 @@ std::string Pex::Value::toString() const
             result << (getBool() ? "True" : "False");
             break;
         default:
-            result << "*error invalid value type #" << (uint8_t) type << "*";
+            result << "*error invalid value type #" << (int) type << "*";
             break;
     }
 

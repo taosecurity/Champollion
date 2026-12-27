@@ -43,6 +43,7 @@ protected:
 
     void findVarTypes();
     void findLoopVars();
+    std::string unusedLoopVarName() const;
     const std::string* loopVarAt(const Pex::StringTable::Index& var, size_t ip, bool written) const;
     const Pex::StringTable::Index& typeOfVar(const Pex::StringTable::Index& var) const;
     void createFlowBlocks();

@@ -635,7 +635,7 @@ Pex::Value Pex::FileReader::getValue()
         break;
     default:
         std::stringstream error;
-        error << "Invalid value type " << (uint8_t)valueType;
+        error << "Invalid value type " << (int)valueType;
         throw std::runtime_error(error.str());
 
     }
