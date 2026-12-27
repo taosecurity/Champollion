@@ -4,20 +4,19 @@ Champollion is a decompiler for the Papyrus script language used in Skyrim, Fall
 
 ## This is a modified version
 
-This fork of [Orvid/Champollion](https://github.com/Orvid/Champollion) starts from its last commit (bc961a0, 2023-10-16) and was changed in December 2026 to fix faults found with Starfield scripts. `CHANGELOG.txt` lists the changes. `--version` shows `v1.3.2-starfield.2`.
+This fork of [Orvid/Champollion](https://github.com/Orvid/Champollion) starts from its last commit (bc961a0, 2023-10-16) and was changed in December 2026 to fix faults found with Starfield scripts. `CHANGELOG.txt` lists the changes. `--version` shows `v1.3.2-starfield.3`.
 
-The changes were tested with Starfield only. The fixes for parentheses, "and" and "or", array types, loops and the exit code also apply to Skyrim, Fallout 4 and Fallout 76 scripts, which weren't tested.
+The changes were tested with Starfield only. The fixes for parentheses, "and" and "or", array types, loops, event calls and the exit code also apply to Skyrim, Fallout 4 and Fallout 76 scripts, which weren't tested.
 
 ### Known limits
 
 - A .pex doesn't store custom event declarations, parameter defaults or what a guard protects. Add `CustomEvent` lines yourself. Guards are written with `ProtectsFunctionLogic` so that they compile.
-- A script that registers for or sends events needs a hand edit before it compiles against the official source files, as in 1.3.2: 254 of the 5,033 official scripts. In `RegisterForRemoteEvent(x as ScriptObject, "OnLoad")` and the similar calls, delete `as ScriptObject`. For a custom event, also delete the script name in front of the event name (`"bescript_BEAllCrewDead"` becomes `"BEAllCrewDead"`).
 - A function with a value that Champollion can't place is replaced by a comment, "Skipped inoperative debug function", without an error. Use `--debug-funcs` to see it. Of the 4,740 scripts as they ship in the game, one has such a function (`RobotQuestRunner`): the game's build removed a debug-only call, so its value isn't in the .pex. None of the 1,760 mod and DLC scripts that decompile has one.
 - A folder needs `-r` or `-t`.
 
 ### Test
 
-`Test/starfield/roundtrip.py` compiles scripts, decompiles them, compiles the result and compares what each function does. It needs the Creation Kit and [sf-pex-tools](https://github.com/taosecurity/sf-pex-tools). It compiles the decompiled scripts together, which skips the compiler's check of event names (see the first limits above). `Test/starfield/foreach.py` does the same for scripts built with the Caprica compiler. Run either with `--help` for the options.
+`Test/starfield/roundtrip.py` compiles scripts, decompiles them, compiles the result and compares what each function does. It needs the Creation Kit and [sf-pex-tools](https://github.com/taosecurity/sf-pex-tools). `Test/starfield/foreach.py` does the same for scripts built with the Caprica compiler. Run either with `--help` for the options.
 
 ## Usage
 

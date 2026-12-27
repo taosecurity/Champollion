@@ -1,3 +1,7 @@
+1.3.2-starfield.3 (December 2026)
+ - Wrote event registrations the way the compiler accepts them: RegisterForRemoteEvent(x, "OnLoad") without "as ScriptObject", and custom event names without the script name in front; 254 of the 5,033 official scripts needed this by hand
+ - The round-trip test now checks event names against the original ScriptObject.psc
+
 1.3.2-starfield.2 (December 2026)
  - Fixed a crash when an "and" or "or" ends where a loop starts or where the two branches of an If meet
  - Stopped mixing up an If whose body is one expression with an "and" or "or" ("Orphaned nodes" errors)
