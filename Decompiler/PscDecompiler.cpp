@@ -858,6 +858,28 @@ void Decompiler::PscDecompiler::rebuildBooleanOperators(size_t startBlock, size_
         m_Log << "--- BEGIN REBUILD : " << startBlock << " " << endBlock << std::endl;
         dumpBlock(startBlock, endBlock);
     }
+    // The second half of an "and" or "or" runs straight on into the instruction where both halves meet.
+    // The body of an If, a While or a TryLockGuard ends in a jump, even when it is a single expression.
+    auto isOperand = [&] (PscCodeBlock* block, size_t join)
+    {
+        return block->getScope()->size() == 1 && !block->isConditional() && block->getNext() == join
+            && block->getEnd() < m_Function.getInstructions().size()
+            && m_Function.getInstructions()[block->getEnd()].getOpCode() != Pex::OpCode::JMP;
+    };
+    // The block where both halves meet can also be the top of a loop, or follow the other branch of an If.
+    // It then has to stay a block of its own. Call this once the second half is removed.
+    auto isSharedJoin = [&] (PscCodeBlock* source, size_t join)
+    {
+        for (auto& bloc : m_CodeBlocs)
+        {
+            auto block = bloc.second;
+            if (block != source && (block->getNext() == join || (block->isConditional() && block->onFalse() == join)))
+            {
+                return true;
+            }
+        }
+        return false;
+    };
     auto begin = m_CodeBlocs.find(startBlock);
     auto end = m_CodeBlocs.find(endBlock);
     auto it = begin;
@@ -873,8 +895,7 @@ void Decompiler::PscDecompiler::rebuildBooleanOperators(size_t startBlock, size_
                 << '\n';
         }
         // Process only conditional block with at least one statement.
-        // A TryLockGuard is never part of an "and" or "or", even when its body starts with an If.
-        if (source->isConditional() && source->getScope()->size() != 0 && !source->getScope()->back()->is<Node::TryGuard>())
+        if (source->isConditional() && source->getScope()->size() != 0)
         {
             if (m_TraceDecompilation)
             {
@@ -960,7 +981,7 @@ void Decompiler::PscDecompiler::rebuildBooleanOperators(size_t startBlock, size_
                     rebuildBooleanOperators(source->onTrue(), source->onFalse());
                     auto & onTrue  = m_CodeBlocs[source->onTrue()];
                     auto & onFalse = m_CodeBlocs[source->onFalse()];
-                    if (onTrue->getScope()->size() == 1)
+                    if (isOperand(onTrue, source->onFalse()))
                     {
                         if (m_TraceDecompilation)
                         {
@@ -1009,7 +1030,18 @@ void Decompiler::PscDecompiler::rebuildBooleanOperators(size_t startBlock, size_
                                 *(source->getScope()) << andOperator;
                             }
                             // Remove the true block now that the expression is rebuild
+                            auto join = source->onFalse();
+                            auto operandEnd = onTrue->getEnd();
                             m_CodeBlocs.erase(onTrue->getBegin());
+
+                            if (isSharedJoin(source, join))
+                            {
+                                source->setEnd(operandEnd);
+                                source->setCondition(Pex::StringTable::Index(), join, PscCodeBlock::END);
+                                rebuildExpression(source->getScope()->shared_from_this());
+                                std::advance(it, 1);
+                                continue;
+                            }
 
                             // Merge the false block.
                             source->getScope()->mergeChildren(onFalse->getScope()->shared_from_this());
@@ -1058,12 +1090,13 @@ void Decompiler::PscDecompiler::rebuildBooleanOperators(size_t startBlock, size_
                         }
                     // The false block computes the same value as the current block, and it is the condition variable
                     // This is a "or operator
-                    auto orResult = onFalse->getScope()->back()->getResult();
-                    if (onFalse->getScope()->back()->is<Node::Assign>()){
+                    bool operand = isOperand(onFalse, source->onTrue());
+                    auto orResult = operand ? onFalse->getScope()->back()->getResult() : Pex::StringTable::Index();
+                    if (operand && onFalse->getScope()->back()->is<Node::Assign>()){
                         auto destnode = onFalse->getScope()->back()->as<Node::Assign>()->getDestination();
                         if (destnode->is<Node::Constant>()){
                             orResult = destnode->as<Node::Constant>()->getConstant().getId();
-                            if (onFalse->getScope()->size() == 1 && orResult == source->getCondition()) {
+                            if (orResult == source->getCondition()) {
                                 auto val = onFalse->getScope()->back()->as<Node::Assign>()->getValue();
                                 onFalse->getScope()->removeChild(onFalse->getScope()->back());
                                 *(onFalse->getScope()) << val;
@@ -1071,7 +1104,7 @@ void Decompiler::PscDecompiler::rebuildBooleanOperators(size_t startBlock, size_
                         }
                     }
 
-                    if(onFalse->getScope()->size() == 1 && orResult == source->getCondition())
+                    if(operand && orResult == source->getCondition())
                     {
                         //Create the "||" operator
                         auto left = source->getScope()->back();
@@ -1096,7 +1129,18 @@ void Decompiler::PscDecompiler::rebuildBooleanOperators(size_t startBlock, size_
                         }
 
                         //Remove the false block now that the expression is rebuild
+                        auto join = source->onTrue();
+                        auto operandEnd = onFalse->getEnd();
                         m_CodeBlocs.erase(onFalse->getBegin());
+
+                        if (isSharedJoin(source, join))
+                        {
+                            source->setEnd(operandEnd);
+                            source->setCondition(Pex::StringTable::Index(), join, PscCodeBlock::END);
+                            rebuildExpression(source->getScope()->shared_from_this());
+                            std::advance(it, 1);
+                            continue;
+                        }
 
                         //Merge the true block.
                         source->getScope()->mergeChildren(onTrue->getScope()->shared_from_this());
@@ -1125,9 +1169,9 @@ void Decompiler::PscDecompiler::rebuildBooleanOperators(size_t startBlock, size_
 
 //                        orOperator->includeInstruction(right->getBegin());
 //                        orOperator->includeInstruction(left->getEnd());
+                        advance = 0;
                     }
                     it = m_CodeBlocs.find(source->getBegin());
-                    advance = 0;
                 }
             }
         }
