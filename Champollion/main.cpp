@@ -6,6 +6,7 @@ namespace options = boost::program_options;
 
 #include <fmt/format.h>
 
+#include <algorithm>
 #include <filesystem>
 namespace fs = std::filesystem;
 
@@ -46,6 +47,7 @@ struct Params
     fs::path parentDir{};
 
     std::vector<fs::path> inputs;
+    size_t missingInputs = 0;
 };
 
 enum OptionsResult{
@@ -79,7 +81,7 @@ OptionsResult getProgramOptions(int argc, char* argv[], Params& params)
             ("asm,a", options::value<std::string>()->implicit_value(""), "If defined, output assembly file(s) to this directory")
             ("psc,p", options::value<std::string>(), "Name of the output dir for psc decompilation")
             ("recursive,r", "Recursively scan directories for pex files")
-            ("recreate-subdirs,s", "Recreates directory structure for script in root of output directory (Fallout 4 only, default false)")
+            ("recreate-subdirs,s", "Recreates directory structure for script in root of output directory (Fallout 4 and Starfield, default false)")
             ("comment,c", "Output assembly in comments of the decompiled psc file")
             ("header,e", "Write header to decompiled psc file")
             ("threaded,t", "Run decompilation in parallel mode")
@@ -174,6 +176,16 @@ OptionsResult getProgramOptions(int argc, char* argv[], Params& params)
     if(args.count("input"))
     {
         auto input_args = args["input"].as<std::vector<std::string>>();
+        // The glob leaves out a name that doesn't exist, so look for those first
+        for (auto& in : input_args)
+        {
+            std::error_code ec;
+            if (in.find_first_of("*?[") == std::string::npos && !fs::exists(in, ec))
+            {
+                std::cerr << "ERROR: " << in << " : No such file or directory" << std::endl;
+                ++params.missingInputs;
+            }
+        }
         auto globbed_files = glob::rglob(input_args);
         for (auto in : globbed_files)
         {
@@ -263,9 +275,14 @@ ProcessResults processFile(fs::path file, Params params)
     if (params.outputAssembly)
     {
         fs::path asmFile = params.assemblyDir / file.filename().replace_extension(".pas");
+        bool opened = false;
         try
         {
             std::ofstream asmStream(asmFile.string());
+            if (asmStream.fail()){
+                throw std::runtime_error(fmt::format("Failed to open {} for writing", asmFile.string()));
+            }
+            opened = true;
             Decompiler::AsmCoder asmCoder(new Decompiler::StreamWriter(asmStream));
 
             asmCoder.code(pex);
@@ -275,7 +292,11 @@ ProcessResults processFile(fs::path file, Params params)
         {
             result.output.push_back(fmt::format("ERROR: {} : {}", file.string(), ex.what()));
             result.failed = true;
-            fs::remove(asmFile);
+            if (opened)
+            {
+                std::error_code ec;
+                fs::remove(asmFile, ec);
+            }
         }
     }
     fs::path dir_structure;
@@ -283,6 +304,13 @@ ProcessResults processFile(fs::path file, Params params)
         std::string script_path = pex.getObjects()[0].getName().asString();
         std::replace(script_path.begin(), script_path.end(), ':', '/');
         dir_structure = fs::path(script_path).remove_filename();
+        // The name comes from inside the file, so it must not lead out of the output directory
+        if (dir_structure.has_root_path() || std::find(dir_structure.begin(), dir_structure.end(), "..") != dir_structure.end())
+        {
+            result.output.push_back(fmt::format("ERROR: {} : The script name {} leads out of the output directory. Leave out -s to decompile it.", file.string(), pex.getObjects()[0].getName().asString()));
+            result.failed = true;
+            return result;
+        }
     } else if (!params.parentDir.empty()) {
       dir_structure = fs::relative(file, params.parentDir).remove_filename();
     }
@@ -292,12 +320,14 @@ ProcessResults processFile(fs::path file, Params params)
     }
     fs::path fileName = file.filename().replace_extension(".psc");
     fs::path pscFile = basedir / fileName;
+    bool opened = false;
     try
     {   
         std::ofstream pscStream(pscFile);
         if (pscStream.fail()){
             throw std::runtime_error(fmt::format("Failed to open {} for writing", pscFile.string()));
         }
+        opened = true;
         Decompiler::PscCoder pscCoder(
                 new Decompiler::StreamWriter(pscStream),
                 params.outputComment,
@@ -315,7 +345,11 @@ ProcessResults processFile(fs::path file, Params params)
     {
         result.output.push_back(fmt::format("ERROR: {} : {}", file.string() , ex.what()));
         result.failed = true;
-        fs::remove(pscFile);
+        if (opened)
+        {
+            std::error_code ec;
+            fs::remove(pscFile, ec);
+        }
     }
     return result;
 
@@ -370,7 +404,7 @@ int main(int argc, char* argv[])
                     {
                         if (caselessCompare(entry->path().extension().string().c_str(), ".pex") == 0)
                         {
-                            processResult(processFile(path, args), args);
+                            processResult(processFile(entry->path(), args), args);
                         }
                         entry++;
                     }
@@ -441,7 +475,7 @@ int main(int argc, char* argv[])
           std::cout << "Decompiled scripts written to " << args.papyrusDir.string() << std::endl << std::endl;
         }
 
-        return failedFiles > 0 ? 1 : 0;
+        return failedFiles > 0 || args.missingInputs > 0 ? 1 : 0;
     }
     if (result == HelpOrVersion){
         return 0;
