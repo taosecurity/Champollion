@@ -19,3 +19,13 @@ Function Nested(Form[] parts, ObjectReference[] targets)
 		EndForEach
 	EndForEach
 EndFunction
+
+; The script uses the names that Champollion would give
+Int Function OwnNames(Form[] parts, Int loopVar1)
+	Int loopVar2 = 5
+	Int sum = 0
+	ForEach Form part In parts
+		sum += loopVar1 + loopVar2
+	EndForEach
+	Return sum
+EndFunction

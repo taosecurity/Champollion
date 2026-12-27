@@ -13,7 +13,9 @@ python -I roundtrip.py --champollion <exe> --starfield <game folder> --pex-tools
 A .pex doesn't store CustomEvent lines, so they are copied from the original source before the second compile.
 The decompiled ScriptObject.psc is compiled apart from the rest. It declares event names as plain strings, so scripts that
 import it get no check of their event names; the rest imports the original one.
-Exit code: 0 passed, 1 a function changed or a script didn't recompile, 2 the test couldn't run.
+It also runs the program on a folder, a missing file, files it can't read or write, and script names that lead out of the
+output folder.
+Exit code: 0 passed, 1 a function changed, a script didn't recompile or the program did something wrong, 2 the test couldn't run.
 """
 import argparse
 import os
@@ -53,13 +55,17 @@ def read(path):
         return f.read()
 
 
+class Target(int):
+    """The instruction that a jump goes to."""
+
+
 def steps(pc, fn, casts):
     """What a function does, in order, with temporary variables replaced by the expression they hold.
-    A cast to the type a value already has does nothing, so it is always left out. casts=False also leaves out jump
-    distances and every cast except those to a number, which can change a result: the compiler type-checks the
+    A cast to the type a value already has does nothing, so it is always left out. casts=False gives each
+    jump the step it lands on, not its distance, and leaves out every cast except those to a number, which can change a result: the compiler type-checks the
     decompiled source, so any other cast that comes or goes is one between types it converts itself."""
     types = fn["variables"] | {n.lower(): t.lower() for n, t in fn["locals"] + fn["params"]}
-    held, out = {}, []
+    held, out, starts = {}, [], []
 
     def value(arg):
         kind, v = arg
@@ -67,10 +73,11 @@ def steps(pc, fn, casts):
             return held.get(v.lower(), v.lower())
         return f"{kind}:{v!r}"
 
-    for op, args in fn["code"]:
+    for at_code, (op, args) in enumerate(fn["code"]):
+        starts.append(len(out))
         if op in ("jmp", "jmpt", "jmpf"):
-            shown = [value(a) for a in args[:-1]] + ([args[-1][1]] if casts else [])
-            out.append((op, *shown))
+            to = args[-1][1] if casts else Target(at_code + args[-1][1])
+            out.append((op, *[value(a) for a in args[:-1]], to))
         elif op in NO_RESULT:
             out.append((op, *[value(a) for a in args]))
         else:
@@ -95,7 +102,8 @@ def steps(pc, fn, casts):
                 out.append(("do", expr))
             if not temporary:
                 out.append(("set", name, expr))
-    return out
+    starts.append(len(out))
+    return [(*s[:-1], f"to step {starts[s[-1]]}") if isinstance(s[-1], Target) else s for s in out]
 
 
 def remove_lines(pc, path):
@@ -164,6 +172,67 @@ def compare(job):
     return len(a), casts, wrong
 
 
+def check_program(a, compile_all, pex):
+    """Check what the program does with its arguments and files. Returns a list of faults."""
+    here = os.path.join(a.work, "program")
+    good, out = os.path.join(here, "in", "Good.pex"), os.path.join(here, "deep", "out")
+    os.makedirs(os.path.dirname(good))
+    os.makedirs(out)
+    shutil.copyfile(pex, good)
+    wrong = []
+
+    def run(what, code, *args):
+        r = subprocess.run([a.champollion, *args, "-p", out], capture_output=True, text=True, errors="replace")
+        if r.returncode != code:
+            wrong.append(f"{what}: Champollion ended with code {r.returncode}, not {code}.")
+        return r.stdout + r.stderr
+
+    psc = os.path.join(out, "Good.psc")
+    run("a folder without -r", 0, os.path.dirname(good))
+    if not os.path.isfile(psc):
+        wrong.append("a folder without -r: nothing was decompiled.")
+        with open(psc, "w", encoding="utf-8") as f:
+            f.write("a file from before")
+    if "nothere.pex" not in run("a missing file beside a good one", 1, good, os.path.join(here, "nothere.pex")):
+        wrong.append("a missing file beside a good one: the message doesn't name it.")
+
+    os.chmod(psc, 0o444)
+    run("an output file that is read-only", 1, good)
+    if not os.path.isfile(psc):
+        wrong.append("an output file that is read-only: it was deleted.")
+    else:
+        os.chmod(psc, 0o666)
+
+    damaged = os.path.join(here, "damaged.pex")
+    with open(damaged, "wb") as f:
+        f.write(b"not a script")
+    run("a file it can't read", 1, damaged)
+
+    # Change the script's name inside the file to one that leads out of the output folder.
+    name = os.path.splitext(os.path.basename(pex))[0].encode()
+    with open(good, "rb") as f:
+        data = f.read()
+    old = re.search(re.escape(len(name).to_bytes(2, "little") + name), data, re.I)
+    for bad in (b"..:..:Bad", b"\\Bad:Bad"):
+        crafted = os.path.join(here, "Crafted.pex")
+        with open(crafted, "wb") as f:
+            f.write(data[:old.start()] + len(bad).to_bytes(2, "little") + bad + data[old.end():])
+        if "leads out of" not in run("a script name that leads out of the folder", 1, "-s", crafted):
+            wrong.append("a script name that leads out of the folder: no message.")
+    if any(n == "Crafted.psc" for _, _, names in os.walk(a.work) for n in names):
+        wrong.append("a script name that leads out of the folder: a file was written.")
+
+    # A release build leaves out a debug-only call, and with it a value. That has to show.
+    release = os.path.join(here, "release")
+    os.makedirs(release)
+    compile_all(os.path.join(HERE, "release"), release, "-release", "-final")
+    run("a value that a release build left out", 0, os.path.join(release, "ReleaseTest.pex"))
+    psc = os.path.join(out, "ReleaseTest.psc")
+    if not os.path.isfile(psc) or "Skipped inoperative debug function Loop" not in read(psc):
+        wrong.append("a value that a release build left out: there is no notice.")
+    return wrong
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     for name in ("champollion", "starfield", "pex-tools", "work"):
@@ -191,12 +260,14 @@ def main():
     official = os.path.join(work["official"], "Scripts", "Source")
     source = official if a.source == "official" else a.source
 
-    def compile_all(folder, out):
+    def compile_all(folder, out, *options):
         r = subprocess.run([compiler, folder, "-all", "-i=" + official, "-f=" + FLAGS, "-o=" + out, "-ignorecwd",
-                            f"-threadlimit={a.jobs}", "-quiet"] + ([] if a.no_optimize else ["-optimize"]),
+                            f"-threadlimit={a.jobs}", "-quiet", *options] + ([] if a.no_optimize else ["-optimize"]),
                            capture_output=True, text=True, errors="replace")
         return r.stdout + r.stderr
 
+    if not scan(source, ".psc"):
+        stop(f"there is no .psc file in {source}.")
     errors = compile_all(source, work["first"])
     first = scan(work["first"], ".pex")
     if len(first) != len(scan(source, ".psc")):
@@ -233,11 +304,7 @@ def main():
         failed.append(f"{len(first) - len(second)} of {len(first)} decompiled scripts don't compile:\n  "
                       + "\n  ".join(shown[:20]))
 
-    damaged = os.path.join(a.work, "damaged.pex")
-    with open(damaged, "wb") as f:
-        f.write(b"not a script")
-    if subprocess.run([a.champollion, damaged, "-p", a.work], capture_output=True).returncode != 1:
-        failed.append("Champollion didn't end with code 1 for a file it can't read.")
+    failed += check_program(a, compile_all, next(p for n, p in first.items() if os.sep not in n))
 
     jobs = [(n, first[n], second[n], os.path.abspath(a.pex_tools)) for n in sorted(first) if n in second]
     with ProcessPoolExecutor(a.jobs) as pool:

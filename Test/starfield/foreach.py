@@ -12,6 +12,7 @@ import re
 import subprocess
 import sys
 
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import roundtrip as rt
 
 
@@ -113,9 +114,10 @@ def main():
                     continue
                 code, n = name_loop_temporaries(old[key]["code"])
                 loops += n
+                own = {n.lower() for n, _ in old[key]["locals"] + old[key]["params"]}
                 for args in (args for _, args in new[key]["code"]):
                     for k, (kind, value) in enumerate(args):
-                        if kind == "ident" and str(value).startswith("loopVar"):
+                        if kind == "ident" and str(value).startswith("loopVar") and value.lower() not in own:
                             args[k] = ("ident", "::mangled_loopvar_" + value[7:])
                 x, y = (str(rt.renumber(rt.steps(pc, f, False))) for f in (old[key] | {"code": code}, new[key]))
                 if x != y:
