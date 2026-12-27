@@ -873,7 +873,8 @@ void Decompiler::PscDecompiler::rebuildBooleanOperators(size_t startBlock, size_
                 << '\n';
         }
         // Process only conditional block with at least one statement.
-        if (source->isConditional() && source->getScope()->size() != 0)
+        // A TryLockGuard is never part of an "and" or "or", even when its body starts with an If.
+        if (source->isConditional() && source->getScope()->size() != 0 && !source->getScope()->back()->is<Node::TryGuard>())
         {
             if (m_TraceDecompilation)
             {
