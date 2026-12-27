@@ -89,6 +89,8 @@ void Decompiler::PscCodeGenerator::visit(Node::BinaryOperator* node)
     }
     bool parenOnRight = node->getPrecedence() < node->getRight()->getPrecedence();
     if (node->getRight()->is<Node::BinaryOperator>()) {
+        // Operators of the same precedence are read left to right, so a - (b - c) needs its parentheses.
+        parenOnRight = node->getPrecedence() <= node->getRight()->getPrecedence();
         auto r = node->getRight()->as<Node::BinaryOperator>();
         if (r->getLeft()->is<Node::Cast>() || r->getRight()->is<Node::Cast>()) {
             parenOnRight = true;
