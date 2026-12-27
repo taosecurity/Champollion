@@ -2,6 +2,22 @@
 
 Champollion is a decompiler for the Papyrus script language used in Skyrim, Fallout 4, Fallout 76, and Starfield. It aims to produce a Papyrus Script file (.psc) from a .pex binary file. The decompiled script should recompile to a functionally equivalent PEX binary.
 
+## This is a modified version
+
+This fork of [Orvid/Champollion](https://github.com/Orvid/Champollion) starts from its last commit (bc961a0, 2023-10-16) and was changed in December 2026 to fix faults found with Starfield scripts. `CHANGELOG.txt` lists the changes. `--version` shows `v1.3.2-starfield.1`.
+
+The changes were tested with Starfield only. The two parentheses fixes and the exit code also apply to Skyrim, Fallout 4 and Fallout 76 scripts, which weren't tested.
+
+### Known limits
+
+- A .pex doesn't store custom event declarations, parameter defaults or what a guard protects. Add `CustomEvent` lines yourself. Guards are written with `ProtectsFunctionLogic` so that they compile.
+- Some scripts still can't be decompiled, as in 1.3.2. Two of the 1,764 scripts tried from mods and the Shattered Space DLC make the program crash, which also ends a folder run early. Others end with an "Invalid value type" or "Orphaned nodes" error.
+- A folder needs `-r` or `-t`.
+
+### Test
+
+`Test/starfield/roundtrip.py` compiles scripts, decompiles them, compiles the result and compares what each function does. It needs the Creation Kit and [sf-pex-tools](https://github.com/taosecurity/sf-pex-tools). Run it with `--help` for the options.
+
 ## Usage
 
 Champollion is a CLI-only program.

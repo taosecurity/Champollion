@@ -1,3 +1,15 @@
+1.3.2-starfield.1 (December 2026, fork of 1.3.2)
+ - Kept the parentheses in a - (b - c), a / (b * c) and similar; they were dropped, which changed the result (issue #34)
+ - Kept the Else branch of a TryLockGuard; it was dropped
+ - Stopped mixing up a TryLockGuard with an "and" when its body starts with an If
+ - Used the Creation Kit's syntax: LockGuard, TryLockGuard, EndLockGuard, EndTryLockGuard and GetAllMatchingStructs
+ - Wrote guards with ProtectsFunctionLogic, so that they compile
+ - Kept the parentheses in (x is Type) as String
+ - Added 8 Starfield events and the native GameplayOption script
+ - Ended with exit code 1 when a file fails to decompile
+ - Removed the Starfield preliminary syntax warning
+ - Added a round-trip test for Starfield
+
 0.0.1
  - Comandeered to support Fallout 4.
 
