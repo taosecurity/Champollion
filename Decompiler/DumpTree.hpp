@@ -291,6 +291,8 @@ public:
         }
         m_Callback(indent() << "Body:");
         node->getBody()->visit(this);
+        m_Callback(indent() << "Else:");
+        node->getElse()->visit(this);
         leave();
     }
     virtual void visit(Node::EndGuard* node)

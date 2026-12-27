@@ -14,13 +14,15 @@ namespace Node {
     class TryGuard final :
             public Base,
             public FieldParametersNodeMixin<0>,
-            public FieldBodyNodeMixin<1>
+            public FieldBodyNodeMixin<1>,
+            public FieldElseNodeMixin<2>
     {
     public:
         TryGuard(size_t ip, const Pex::StringTable::Index& result, BasePtr body) :
-                Base(2, ip, 10, result),
+                Base(3, ip, 10, result),
                 FieldParametersNodeMixin(this, std::make_shared<Params>()),
-                FieldBodyNodeMixin(this, body)
+                FieldBodyNodeMixin(this, body),
+                FieldElseNodeMixin(this, std::make_shared<Scope>())
         {
         }
         virtual ~TryGuard() = default;

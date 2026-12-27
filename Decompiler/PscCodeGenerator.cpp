@@ -394,6 +394,17 @@ void Decompiler::PscCodeGenerator::visit(Node::TryGuard *node) {
     node->getBody()->visit(this);
     m_Level--;
     newLine();
+    if (node->getElse()->size() != 0)
+    {
+        m_Result << "Else";
+        m_Level++;
+        // Else does not have valid debug line numbers, reset minIpForCurrentLine and maxIpForCurrentLine
+        resetIpsForCurrentLine();
+        newLine();
+        node->getElse()->visit(this);
+        m_Level--;
+        newLine();
+    }
     m_Result << "EndTryLockGuard";
 }
 

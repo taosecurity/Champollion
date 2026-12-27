@@ -1566,6 +1566,7 @@ void Decompiler::PscDecompiler::rebuildLocks(Node::BasePtr &program) {
                 auto tryguard = node->getCondition()->as<Node::TryGuard>();
                 auto body = node->getBody();
                 tryguard->setBody(body);
+                tryguard->setElse(node->getElse());
                 RemoveUnlocksFromBody(body, tryguard->shared_from_this());
                 return tryguard->shared_from_this();
             })
