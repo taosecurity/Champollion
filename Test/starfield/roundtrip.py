@@ -196,12 +196,24 @@ def check_program(a, compile_all, pex):
     if "nothere.pex" not in run("a missing file beside a good one", 1, good, os.path.join(here, "nothere.pex")):
         wrong.append("a missing file beside a good one: the message doesn't name it.")
 
-    os.chmod(psc, 0o444)
-    run("an output file that is read-only", 1, good)
-    if not os.path.isfile(psc):
-        wrong.append("an output file that is read-only: it was deleted.")
-    else:
-        os.chmod(psc, 0o666)
+    for kept in psc, os.path.join(out, "Good.pas"):
+        with open(kept, "w", encoding="utf-8") as f:
+            f.write("a file from before")
+        os.chmod(kept, 0o444)
+        run(f"a read-only {os.path.basename(kept)}", 1, good, *(["-a", out] if kept.endswith(".pas") else []))
+        if not os.path.isfile(kept):
+            wrong.append(f"a read-only {os.path.basename(kept)}: it was deleted.")
+        else:
+            os.chmod(kept, 0o666)
+
+    # A folder name with a [ in it is a name first and a pattern second.
+    bracket = os.path.join(here, "[Mod] in")
+    os.makedirs(bracket)
+    shutil.copyfile(pex, os.path.join(bracket, "Bracket.pex"))
+    run("a folder name with a [ in it", 0, os.path.join(bracket, "Bracket.pex"), good)
+    if not os.path.isfile(os.path.join(out, "Bracket.psc")):
+        wrong.append("a folder name with a [ in it: the script wasn't decompiled.")
+    run("a pattern that matches nothing", 1, good, os.path.join(here, "nothing*.pex"))
 
     damaged = os.path.join(here, "damaged.pex")
     with open(damaged, "wb") as f:
@@ -219,8 +231,13 @@ def check_program(a, compile_all, pex):
             f.write(data[:old.start()] + len(bad).to_bytes(2, "little") + bad + data[old.end():])
         if "leads out of" not in run("a script name that leads out of the folder", 1, "-s", crafted):
             wrong.append("a script name that leads out of the folder: no message.")
+        run("a script name that leads out of the log folder", 0, "-g", crafted)
+        if os.path.isfile(os.path.join(out, "Crafted.psc")):
+            os.remove(os.path.join(out, "Crafted.psc"))
     if any(n == "Crafted.psc" for _, _, names in os.walk(a.work) for n in names):
         wrong.append("a script name that leads out of the folder: a file was written.")
+    if not any("Bad" in n for n in os.listdir(out)):
+        wrong.append("a script name that leads out of the log folder: the log isn't in the output folder.")
 
     # A release build leaves out a debug-only call, and with it a value. That has to show.
     release = os.path.join(here, "release")
@@ -228,8 +245,18 @@ def check_program(a, compile_all, pex):
     compile_all(os.path.join(HERE, "release"), release, "-release", "-final")
     run("a value that a release build left out", 0, os.path.join(release, "ReleaseTest.pex"))
     psc = os.path.join(out, "ReleaseTest.psc")
-    if not os.path.isfile(psc) or "Skipped inoperative debug function Loop" not in read(psc):
-        wrong.append("a value that a release build left out: there is no notice.")
+    for function in "Loop", "LoopAfterStruct":
+        if not os.path.isfile(psc) or f"Skipped inoperative debug function {function}\n" not in read(psc):
+            wrong.append(f"a value that a release build left out: there is no notice for {function}.")
+
+    # Give the number 305419896 in that script a type that doesn't exist.
+    with open(os.path.join(release, "ReleaseTest.pex"), "rb") as f:
+        data = f.read()
+    odd = os.path.join(here, "Odd.pex")
+    with open(odd, "wb") as f:
+        f.write(data.replace(b"\x03" + (305419896).to_bytes(4, "little"), b"\x63" + (305419896).to_bytes(4, "little")))
+    if "Invalid value type 99" not in run("a value type that doesn't exist", 1, odd):
+        wrong.append("a value type that doesn't exist: the message doesn't name it.")
     return wrong
 
 

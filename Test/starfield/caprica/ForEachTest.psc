@@ -29,3 +29,10 @@ Int Function OwnNames(Form[] parts, Int loopVar1)
 	EndForEach
 	Return sum
 EndFunction
+
+; A FormList has methods where an array has instructions
+Function OfFormList(FormList parts, ObjectReference target)
+	ForEach Form part In parts
+		target.AddItem(part, 1)
+	EndForEach
+EndFunction

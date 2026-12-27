@@ -1,5 +1,9 @@
 ScriptName ReleaseTest Extends Quest
 
+Struct Setting
+	Bool flag
+EndStruct
+
 Bool Function Check(Int i) DebugOnly
 	Return i > 2
 EndFunction
@@ -16,6 +20,19 @@ Int Function Loop(Actor[] refs)
 			i += 2
 		EndIf
 		i += 1
+	EndWhile
+	Return i
+EndFunction
+
+; The same, after a temporary that was set with an assign
+Int Function LoopAfterStruct(Setting s, Bool go)
+	Int i = 0
+	s.flag = True
+	While go
+		If !Check(i)
+			i += 2
+		EndIf
+		go = i < 305419896
 	EndWhile
 	Return i
 EndFunction
