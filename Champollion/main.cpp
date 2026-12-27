@@ -198,7 +198,6 @@ OptionsResult getProgramOptions(int argc, char* argv[], Params& params)
 
 struct _ProcessResults{
     std::vector<std::string> output;
-    bool isStarfield = false;
     bool failed = false;
 };
 
@@ -219,7 +218,6 @@ ProcessResults processFile(fs::path file, Params params)
        result.failed = true;
        return result;
     }
-    pex.getGameType() == Pex::Binary::StarfieldScript ? result.isStarfield = true : result.isStarfield = false;
     if (params.printInfo)
     {
         std::string gameType;
@@ -324,14 +322,10 @@ ProcessResults processFile(fs::path file, Params params)
 }
 size_t countFiles = 0;
 size_t failedFiles = 0;
-bool printStarfieldWarning = false;
 
 void processResult(const ProcessResults &result, const Params& params)
 {
     countFiles++;
-    if (!printStarfieldWarning && result.isStarfield){
-      printStarfieldWarning = true;
-    }
     if (result.failed){
       ++failedFiles;
       for (auto line : result.output)
@@ -447,19 +441,6 @@ int main(int argc, char* argv[])
           std::cout << "Decompiled scripts written to " << args.papyrusDir.string() << std::endl << std::endl;
         }
 
-        if (printStarfieldWarning){
-          // TODO: Remove this warning when the CK comes out
-          std::cout << "********************* STARFIELD PRELIMINARY SYNTAX WARNING *********************" << std::endl;
-          std::cout << "The syntax for new features in Starfield (Guard, TryGuard, GetMatchingStructs) is not yet known." << std::endl;
-          std::cout << "Decompiled Starfield scripts use guessed-at syntax for these features." << std::endl;
-          std::cout << "This syntax should be considered as experimental, unstable, and subject to change." << std::endl << std::endl;
-          std::cout << "The proper syntax will only be known when the Creation Kit comes out in early 2024." << std::endl;
-          std::cout << "If you are using decompiled scripts as the basis for mods, please be aware of this," << std::endl;
-          std::cout << "and be prepared to update your scripts when the final syntax is known." << std::endl << std::endl;
-          std::cout << "The lines in the decompiled scripts which contain this guessed-at syntax are" << std::endl;
-          std::cout << "marked with a comment beginning with '" << Decompiler::WARNING_COMMENT_PREFIX << "'." << std::endl;
-          std::cout << "********************* STARFIELD PRELIMINARY SYNTAX WARNING *********************" << std::endl;
-        }
         return 0;
     }
     if (result == HelpOrVersion){

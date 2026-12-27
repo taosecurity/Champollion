@@ -115,7 +115,7 @@ Decompiler::PscDecompiler::PscDecompiler(const Pex::Function &function, const Pe
         m_TempTable.push_back("removelast");
         m_TempTable.push_back("remove");
         m_TempTable.push_back("clear");
-        m_TempTable.push_back("GetMatchingStructs"); // TODO: VERIFY: Need to verify syntax when CK for Starfield comes out
+        m_TempTable.push_back("GetAllMatchingStructs");
 
         //findReplacedVars();
         findVarTypes();
@@ -695,8 +695,7 @@ void Decompiler::PscDecompiler::createNodesForBlocks(size_t block)
                             ip,
                             args[1].getId(),
                             fromValue(ip, args[0]),
-                            m_TempTable.findIdentifier("GetMatchingStructs"),
-                            true); // TODO: VERIFY: remove this after verifying syntax when CK for Starfield comes out
+                            m_TempTable.findIdentifier("GetAllMatchingStructs"));
                     auto argNode = callNode->getParameters();
                     *argNode << fromValue(ip, args[2]);
                     *argNode << fromValue(ip, args[3]);

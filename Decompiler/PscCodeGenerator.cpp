@@ -32,14 +32,6 @@ Decompiler::PscCodeGenerator::PscCodeGenerator(Decompiler::PscDecompiler* decomp
 
 void Decompiler::PscCodeGenerator::newLine()
 {
-
-    if (!m_ExperimentalSyntaxWarning.empty()) {
-        m_Result << " " << Decompiler::WARNING_COMMENT_PREFIX << " WARNING: Experimental syntax, may be incorrect: ";
-        for (auto warn: m_ExperimentalSyntaxWarning){
-            m_Result << warn << " ";
-        }
-        m_ExperimentalSyntaxWarning.clear();
-    }
     auto nums = getDebugInfoLineNumbers(minIpForCurrentLine, maxIpForCurrentLine);
     resetIpsForCurrentLine();
     m_Decompiler->push_back(m_Result.str());
@@ -199,9 +191,6 @@ void Decompiler::PscCodeGenerator::visit(Node::CallMethod* node)
     m_Result << "." << node->getMethod() << "(";
     node->getParameters()->visit(this);
     m_Result << ")";
-    if (node->isExperimentalSyntax()) {
-        m_ExperimentalSyntaxWarning.push_back(node->getMethod().asString());
-    }
 }
 
 void Decompiler::PscCodeGenerator::visit(Node::Params *node)
@@ -385,34 +374,27 @@ void Decompiler::PscCodeGenerator::visit(Node::Declare *node)
 }
 
 void Decompiler::PscCodeGenerator::visit(Node::GuardStatement *node) {
-    m_Result << "Guard ";
+    m_Result << "LockGuard ";
     addIpRangeForCurrentLine(node->getBegin(), node->getBegin());
     node->getParameters()->visit(this);
     m_Level++;
-    // TODO: VERIFY: Remove this when syntax is verified
-    m_ExperimentalSyntaxWarning.push_back("Guard");
     newLine();
     node->getBody()->visit(this);
     m_Level--;
     newLine();
-    m_Result << "EndGuard";
-    m_ExperimentalSyntaxWarning.push_back("EndGuard");
+    m_Result << "EndLockGuard";
 }
 
 void Decompiler::PscCodeGenerator::visit(Node::TryGuard *node) {
-    m_Result << "TryGuard ";
+    m_Result << "TryLockGuard ";
     addIpRangeForCurrentLine(node->getBegin(), node->getBegin());
     node->getParameters()->visit(this);
     m_Level++;
-    // TODO: VERIFY: Remove this when syntax is verified
-    m_ExperimentalSyntaxWarning.push_back("TryGuard");
     newLine();
     node->getBody()->visit(this);
     m_Level--;
     newLine();
-    m_Result << "EndGuard";
-    m_ExperimentalSyntaxWarning.push_back("EndGuard");
-
+    m_Result << "EndTryLockGuard";
 }
 
 void Decompiler::PscCodeGenerator::visit(Node::EndGuard *node) {

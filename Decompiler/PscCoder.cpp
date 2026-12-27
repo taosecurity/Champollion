@@ -220,7 +220,7 @@ void Decompiler::PscCoder::writeObject(const Pex::Object &object, const Pex::Bin
     if (object.getGuards().size()) {
         write("");
         write(";-- Guards ------------------------------------------");
-        write(std::string(Decompiler::WARNING_COMMENT_PREFIX) + " WARNING: Guard declaration syntax is EXPERIMENTAL, subject to change");
+        write("; A .pex doesn't store what a guard protects; ProtectsFunctionLogic lets any use of it compile.");
         writeGuards(object, pex);
     }
 
@@ -456,7 +456,7 @@ void Decompiler::PscCoder::writeVariables(const Pex::Object &object, const Pex::
 void Decompiler::PscCoder::writeGuards(const Pex::Object& object, const Pex::Binary& pex) {
     for (auto& guard : object.getGuards()) {
         auto name = guard.getName().asString();
-        write("Guard " + name);
+        write("Guard " + name + " ProtectsFunctionLogic");
     }
 }
 
