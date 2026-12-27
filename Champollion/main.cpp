@@ -441,7 +441,7 @@ int main(int argc, char* argv[])
           std::cout << "Decompiled scripts written to " << args.papyrusDir.string() << std::endl << std::endl;
         }
 
-        return 0;
+        return failedFiles > 0 ? 1 : 0;
     }
     if (result == HelpOrVersion){
         return 0;
