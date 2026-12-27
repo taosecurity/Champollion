@@ -2,16 +2,51 @@
 
 Champollion is a decompiler for the Papyrus script language used in Skyrim, Fallout 4, Fallout 76, and Starfield. It aims to produce a Papyrus Script file (.psc) from a .pex binary file. The decompiled script should recompile to a functionally equivalent PEX binary.
 
+**For AI assistants:** start with [AGENTS.md](AGENTS.md).
+
+## Example
+
+Download the zip from this fork's [releases page](https://github.com/taosecurity/Champollion/releases), unpack it and open a command prompt in that folder. This decompiles every script in `MyScripts`:
+
+```
+> Champollion.exe MyScripts --no-debug-line -v -p Decompiled
+MyScripts\ChampollionTest.pex decompiled to Decompiled\ChampollionTest.psc
+MyScripts\ChampollionTestChild.pex decompiled to Decompiled\ChampollionTestChild.psc
+2 files processed in 0.0018982 s
+Decompiled scripts written to Decompiled
+```
+
+`Decompiled\ChampollionTestChild.psc` then holds:
+
+```
+ScriptName ChampollionTestChild Extends ChampollionTest
+
+;-- Functions ---------------------------------------
+
+Function ParentEvents()
+  Self.RegisterForCustomEvent(Self, "TestEvent")
+  Self.SendCustomEvent("TestEvent", None)
+  Self.UnregisterForCustomEvent(Self, "TestEvent")
+EndFunction
+```
+
+## Respect other authors
+
+Decompile only scripts you have the right to read, such as your own or those of an author who allows it. A decompiled script still belongs to its author: get permission before you reuse any of it. Don't share decompiled game scripts.
+
 ## This is a modified version
 
 This fork of [Orvid/Champollion](https://github.com/Orvid/Champollion) starts from its last commit (bc961a0, 2023-10-16) and was changed in December 2026 to fix faults found with Starfield scripts. `CHANGELOG.txt` lists the changes. `--version` shows `v1.3.2-starfield.4`.
 
 The changes were tested with Starfield only. The fixes for parentheses, "and" and "or", array types, loops, event calls and the exit code also apply to Skyrim, Fallout 4 and Fallout 76 scripts, which weren't tested.
 
+Found a mistake in this fork? [Open an issue here](https://github.com/taosecurity/Champollion/issues), not in the original project.
+
 ### Known limits
 
 - A .pex doesn't store custom event declarations, parameter defaults or what a guard protects. Add `CustomEvent` lines yourself. Guards are written with `ProtectsFunctionLogic` so that they compile.
 - A function with a value that Champollion can't place is replaced by a comment, "Skipped inoperative debug function", without an error. Use `--debug-funcs` to see it. Of the 4,740 scripts as they ship in the game, one has such a function (`RobotQuestRunner`): the game's build removed a debug-only call, so its value isn't in the .pex. None of the 1,760 mod and DLC scripts that decompile has one.
+- With `-s`, a script name with characters that Windows doesn't allow in a file name ends the whole run.
 - A custom event that is declared further up than the parent script, or in the parent of another sender's script, keeps the script name in front of it. Delete that name to compile the script.
 
 ### Test
@@ -59,7 +94,9 @@ cmake -S . -B build -A x64 -DCHAMPOLLION_USE_STATIC_RUNTIME:BOOL=TRUE -DVCPKG_TA
 cmake --build build --config Release
 ```
 
-## Copyright
+## Credits and license
+
+Champollion was written by the authors below. Richard Bejtlich (taosecurity) made the changes in this fork, with Claude Code.
 
 Copyright (c) 2022 Nikita Lita
 
@@ -67,4 +104,4 @@ Copyright (c) 2015 Orvid King
 
 Copyright (c) 2013 Paul-Henry Perrin
 
-See LICENSE for the LGPL V3 license.
+See LICENSE for the LGPL V3 license, which also covers this fork. The released program contains Boost and fmt: see `THIRD-PARTY-NOTICES.txt`.
